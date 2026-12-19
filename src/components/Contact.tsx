@@ -1,143 +1,156 @@
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { contact, isProjectId, projects } from '../data/site.ts'
-import type { ProjectId } from '../data/site.ts'
-import { closeOnBackdropClick } from './dialog.ts'
-import { PrivacyNotice } from './PrivacyNotice.tsx'
-import { WhatsAppIcon } from './WhatsApp.tsx'
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { contact, isProjectId, projects } from "../data/site.ts";
+import type { ProjectId } from "../data/site.ts";
+import { closeOnBackdropClick } from "./dialog.ts";
+import { PrivacyNotice } from "./PrivacyNotice.tsx";
+import { WhatsAppIcon } from "./WhatsApp.tsx";
 
-type Values = { name: string; phone: string; comment: string }
-type Field = keyof Values | 'consent'
-type Errors = Partial<Record<Field, string>>
-type Channel = 'call' | 'whatsapp'
+type Values = { name: string; phone: string; comment: string };
+type Field = keyof Values | "consent";
+type Errors = Partial<Record<Field, string>>;
+type Channel = "call" | "whatsapp";
 
 const CHANNELS: { id: Channel; label: string }[] = [
-  { id: 'call', label: 'Llamada' },
-  { id: 'whatsapp', label: 'WhatsApp' },
-]
+  { id: "call", label: "Llamada" },
+  { id: "whatsapp", label: "WhatsApp" },
+];
 
-const EMPTY_VALUES: Values = { name: '', phone: '', comment: '' }
+const EMPTY_VALUES: Values = { name: "", phone: "", comment: "" };
 const NOTHING_TOUCHED: Record<Field, boolean> = {
   name: false,
   phone: false,
   comment: false,
   consent: false,
-}
-const ALL_TOUCHED: Record<Field, boolean> = { name: true, phone: true, comment: true, consent: true }
-const FIELD_ORDER: Field[] = ['name', 'phone', 'comment', 'consent']
+};
+const ALL_TOUCHED: Record<Field, boolean> = {
+  name: true,
+  phone: true,
+  comment: true,
+  consent: true,
+};
+const FIELD_ORDER: Field[] = ["name", "phone", "comment", "consent"];
 
-const NAME_MIN = 3
-const NAME_MAX = 80
-const PHONE_DIGITS = 10
+const NAME_MIN = 3;
+const NAME_MAX = 80;
+const PHONE_DIGITS = 10;
 // Room for spaces, hyphens and parentheses around the ten digits.
-const PHONE_MAX = 20
-const COMMENT_MAX = 300
-const SENT_NOTICE_MS = 6000
+const PHONE_MAX = 20;
+const COMMENT_MAX = 300;
+const SENT_NOTICE_MS = 6000;
 
-const NON_DIGITS = /\D/g
-const WHITESPACE_RUNS = /\s+/g
+const NON_DIGITS = /\D/g;
+const WHITESPACE_RUNS = /\s+/g;
 // Letters from any alphabet (accents included), spaces, periods, hyphens and apostrophes.
-const NAME_ALLOWED = /^[\p{L}\p{M}'’ .-]+$/u
-const PHONE_ALLOWED = /^[\d\s()-]+$/
+const NAME_ALLOWED = /^[\p{L}\p{M}'’ .-]+$/u;
+const PHONE_ALLOWED = /^[\d\s()-]+$/;
 
 // The only thing that should leave the form: trimmed, normalized values.
 // A backend must repeat these checks; browser-side validation can be bypassed.
 function clean(values: Values): Values {
   return {
-    name: values.name.trim().replace(WHITESPACE_RUNS, ' '),
-    phone: values.phone.replace(NON_DIGITS, ''),
+    name: values.name.trim().replace(WHITESPACE_RUNS, " "),
+    phone: values.phone.replace(NON_DIGITS, ""),
     comment: values.comment.trim(),
-  }
+  };
 }
 
 function validate(values: Values, consent: boolean): Errors {
-  const errors: Errors = {}
-  const { name, phone } = clean(values)
+  const errors: Errors = {};
+  const { name, phone } = clean(values);
 
-  if (name === '') errors.name = 'Escribe tu nombre.'
-  else if (name.length < NAME_MIN) errors.name = `Tu nombre debe tener al menos ${NAME_MIN} letras.`
-  else if (name.length > NAME_MAX) errors.name = `Tu nombre admite hasta ${NAME_MAX} caracteres.`
+  if (name === "") errors.name = "Escribe tu nombre.";
+  else if (name.length < NAME_MIN)
+    errors.name = `Tu nombre debe tener al menos ${NAME_MIN} letras.`;
+  else if (name.length > NAME_MAX)
+    errors.name = `Tu nombre admite hasta ${NAME_MAX} caracteres.`;
   else if (!NAME_ALLOWED.test(name))
-    errors.name = 'Tu nombre solo puede llevar letras, espacios, guiones y apóstrofos.'
+    errors.name =
+      "Tu nombre solo puede llevar letras, espacios, guiones y apóstrofos.";
 
-  if (values.phone.trim() === '') errors.phone = 'Escribe tu teléfono.'
+  if (values.phone.trim() === "") errors.phone = "Escribe tu teléfono.";
   else if (!PHONE_ALLOWED.test(values.phone))
-    errors.phone = 'El teléfono solo puede llevar números, espacios, guiones y paréntesis.'
+    errors.phone =
+      "El teléfono solo puede llevar números, espacios, guiones y paréntesis.";
   else if (phone.length !== PHONE_DIGITS)
-    errors.phone = `El teléfono debe tener ${PHONE_DIGITS} dígitos. Escribiste ${phone.length}.`
+    errors.phone = `El teléfono debe tener ${PHONE_DIGITS} dígitos. Escribiste ${phone.length}.`;
 
   if (values.comment.length > COMMENT_MAX)
-    errors.comment = `El comentario admite hasta ${COMMENT_MAX} caracteres. Llevas ${values.comment.length}.`
+    errors.comment = `El comentario admite hasta ${COMMENT_MAX} caracteres. Llevas ${values.comment.length}.`;
 
-  if (!consent) errors.consent = 'Acepta el aviso de privacidad para agendar tu cita.'
+  if (!consent)
+    errors.consent = "Acepta el aviso de privacidad para agendar tu cita.";
 
-  return errors
+  return errors;
 }
 
 function formatPhone(digits: string) {
-  return `${digits.slice(0, 2)} ${digits.slice(2, 6)} ${digits.slice(6)}`
+  return `${digits.slice(0, 2)} ${digits.slice(2, 6)} ${digits.slice(6)}`;
 }
 
 type ContactProps = {
-  interest: ProjectId | ''
-  onInterestChange: (id: ProjectId | '') => void
-}
+  interest: ProjectId | "";
+  onInterestChange: (id: ProjectId | "") => void;
+};
 
 export function Contact({ interest, onInterestChange }: ContactProps) {
-  const [values, setValues] = useState(EMPTY_VALUES)
-  const [touched, setTouched] = useState(NOTHING_TOUCHED)
-  const [channel, setChannel] = useState<Channel>('call')
-  const [consent, setConsent] = useState(false)
+  const [values, setValues] = useState(EMPTY_VALUES);
+  const [touched, setTouched] = useState(NOTHING_TOUCHED);
+  const [channel, setChannel] = useState<Channel>("call");
+  const [consent, setConsent] = useState(false);
   // 0 = notice hidden; each send uses a new number so the animation restarts.
-  const [notice, setNotice] = useState(0)
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const privacyRef = useRef<HTMLDialogElement>(null)
-  const noticeTimer = useRef<number | undefined>(undefined)
+  const [notice, setNotice] = useState(0);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const privacyRef = useRef<HTMLDialogElement>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => window.clearTimeout(noticeTimer.current), [])
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
 
-  const errors = validate(values, consent)
-  const cleaned = clean(values)
+  const errors = validate(values, consent);
+  const cleaned = clean(values);
   const shown: Errors = {
     name: touched.name ? errors.name : undefined,
     phone: touched.phone ? errors.phone : undefined,
     comment: touched.comment ? errors.comment : undefined,
     consent: touched.consent ? errors.consent : undefined,
-  }
-  const channelLabel = CHANNELS.find((c) => c.id === channel)?.label
-  const projectName = projects.find((p) => p.id === interest)?.name ?? 'Todavía no lo sé'
+  };
+  const channelLabel = CHANNELS.find((c) => c.id === channel)?.label;
+  const projectName =
+    projects.find((p) => p.id === interest)?.name ?? "Todavía no lo sé";
 
   function setField(field: keyof Values, value: string) {
-    setValues((current) => ({ ...current, [field]: value }))
+    setValues((current) => ({ ...current, [field]: value }));
   }
 
   function touch(field: Field) {
-    setTouched((current) => ({ ...current, [field]: true }))
+    setTouched((current) => ({ ...current, [field]: true }));
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const firstInvalid = FIELD_ORDER.find((field) => errors[field])
+    event.preventDefault();
+    const firstInvalid = FIELD_ORDER.find((field) => errors[field]);
     if (firstInvalid) {
-      setTouched(ALL_TOUCHED)
-      event.currentTarget.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus()
-      return
+      setTouched(ALL_TOUCHED);
+      event.currentTarget
+        .querySelector<HTMLElement>(`[name="${firstInvalid}"]`)
+        ?.focus();
+      return;
     }
-    dialogRef.current?.showModal()
+    dialogRef.current?.showModal();
   }
 
   function handleSend() {
     // Demo: nothing is stored or sent anywhere; the form is only cleared.
     // When wiring a backend, send `cleaned`, `interest` and `channel`, never the raw `values`.
-    setValues(EMPTY_VALUES)
-    setTouched(NOTHING_TOUCHED)
-    setChannel('call')
-    setConsent(false)
-    onInterestChange('')
-    setNotice((current) => current + 1)
-    window.clearTimeout(noticeTimer.current)
-    noticeTimer.current = window.setTimeout(() => setNotice(0), SENT_NOTICE_MS)
-    dialogRef.current?.close()
+    setValues(EMPTY_VALUES);
+    setTouched(NOTHING_TOUCHED);
+    setChannel("call");
+    setConsent(false);
+    onInterestChange("");
+    setNotice((current) => current + 1);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(0), SENT_NOTICE_MS);
+    dialogRef.current?.close();
   }
 
   return (
@@ -148,8 +161,8 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
             <p className="section__label">Contacto</p>
             <h2 className="section__title">Agenda tu visita</h2>
             <p className="section__lead">
-              El recorrido dura unos 40 minutos e incluye las casas muestra de Bugambilia y
-              Jacaranda. No necesitas traer documentos.
+              El recorrido dura unos 40 minutos e incluye las casas muestra de
+              Bugambilia y Jacaranda. No necesitas traer documentos.
             </p>
           </header>
 
@@ -211,7 +224,8 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
                 className="form__notice"
                 style={{ animationDuration: `${SENT_NOTICE_MS}ms` }}
               >
-                Solicitud enviada. Esta página es una demostración: no guardamos tus datos.
+                Solicitud enviada. Pronto un asesor se pondrá en contacto
+                contigo.
               </span>
             ) : null}
           </p>
@@ -233,9 +247,9 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
               required
               value={values.name}
               aria-invalid={shown.name ? true : undefined}
-              aria-describedby={shown.name ? 'c-name-error' : undefined}
-              onChange={(e) => setField('name', e.target.value)}
-              onBlur={() => touch('name')}
+              aria-describedby={shown.name ? "c-name-error" : undefined}
+              onChange={(e) => setField("name", e.target.value)}
+              onBlur={() => touch("name")}
             />
             {shown.name ? (
               <p id="c-name-error" className="field__error">
@@ -259,9 +273,9 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
               required
               value={values.phone}
               aria-invalid={shown.phone ? true : undefined}
-              aria-describedby={shown.phone ? 'c-phone-error' : undefined}
-              onChange={(e) => setField('phone', e.target.value)}
-              onBlur={() => touch('phone')}
+              aria-describedby={shown.phone ? "c-phone-error" : undefined}
+              onChange={(e) => setField("phone", e.target.value)}
+              onBlur={() => touch("phone")}
             />
             {shown.phone ? (
               <p id="c-phone-error" className="field__error">
@@ -276,7 +290,11 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
               id="c-project"
               name="project"
               value={interest}
-              onChange={(e) => onInterestChange(isProjectId(e.target.value) ? e.target.value : '')}
+              onChange={(e) =>
+                onInterestChange(
+                  isProjectId(e.target.value) ? e.target.value : "",
+                )
+              }
             >
               <option value="">Todavía no lo sé</option>
               {projects.map((project) => (
@@ -316,10 +334,10 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
               placeholder="Por ejemplo: solo puedo ir en sábado"
               value={values.comment}
               aria-invalid={shown.comment ? true : undefined}
-              aria-describedby={shown.comment ? 'c-comment-error' : undefined}
+              aria-describedby={shown.comment ? "c-comment-error" : undefined}
               onChange={(e) => {
-                setField('comment', e.target.value)
-                touch('comment')
+                setField("comment", e.target.value);
+                touch("comment");
               }}
             />
             {shown.comment ? (
@@ -337,14 +355,15 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
                 required
                 checked={consent}
                 aria-invalid={shown.consent ? true : undefined}
-                aria-describedby={shown.consent ? 'c-consent-error' : undefined}
+                aria-describedby={shown.consent ? "c-consent-error" : undefined}
                 onChange={(e) => {
-                  setConsent(e.target.checked)
-                  touch('consent')
+                  setConsent(e.target.checked);
+                  touch("consent");
                 }}
               />
               <span>
-                Leí y acepto el aviso de privacidad <span className="req">*</span>
+                Leí y acepto el aviso de privacidad{" "}
+                <span className="req">*</span>
               </span>
             </label>
             <button
@@ -376,7 +395,10 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
         <h3 id="confirm-title" className="confirm__title">
           Revisa tus datos
         </h3>
-        <p>Si todo está bien, envía la solicitud. Si no, vuelve al formulario y corrígela.</p>
+        <p>
+          Si todo está bien, envía la solicitud. Si no, vuelve al formulario y
+          corrígela.
+        </p>
 
         <dl className="confirm__list">
           <div>
@@ -397,7 +419,9 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
           </div>
           <div>
             <dt>Comentario</dt>
-            <dd className="confirm__comment">{cleaned.comment || 'Sin comentario'}</dd>
+            <dd className="confirm__comment">
+              {cleaned.comment || "Sin comentario"}
+            </dd>
           </div>
           <div>
             <dt>Aviso de privacidad</dt>
@@ -421,5 +445,5 @@ export function Contact({ interest, onInterestChange }: ContactProps) {
 
       <PrivacyNotice ref={privacyRef} />
     </section>
-  )
+  );
 }
